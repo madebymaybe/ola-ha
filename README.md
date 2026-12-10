@@ -139,6 +139,7 @@ Neither project endorses this one, and neither is responsible for it.
 ## License
 
 GNU General Public License v3.0; see [`LICENSE`](LICENSE).
+Copyright (C) 2026 Sid and contributors.
 
 Because the CAN database and protocol definitions come from GPL-3.0 projects,
 this repository is GPL-3.0 as a whole. [`NOTICE`](NOTICE) lists exactly which
