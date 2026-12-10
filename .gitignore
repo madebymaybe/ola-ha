@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+gateway/ola_gateway/wifican_pb2.py
+gateway/ola_gateway/wifican_pb2_grpc.py
+scooter-service/.gradle/
+scooter-service/.kotlin/
+scooter-service/build/
+scooter-service/app/build/
+scooter-service/local.properties
+.idea/
+*.iml
+.opencode/
+*.log
+.DS_Store
+Thumbs.db

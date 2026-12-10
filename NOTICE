@@ -1,0 +1,14 @@
+Ola Scooter Home Assistant
+
+This project is an independent community interoperability project and is not
+endorsed by Ola Electric.
+
+The CAN signal database included in gateway/ola_gateway/can_database.json and
+scooter-service/app/src/main/assets/can_database.json is derived from the
+community Axiom project by Jacob Pitzel and contributors. Axiom is licensed
+under the GNU General Public License v3. The database is kept in sync between
+the two components in this repository.
+
+The wifican protocol definitions are based on the published interoperability
+work in OpenDash and Axiom. No Ola firmware, proprietary application code, or
+manufacturer assets are included.
