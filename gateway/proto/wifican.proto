@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package wifican;
+
+import "google/protobuf/empty.proto";
+
+enum RespStatus {
+  RESP_NONE = 0;
+  RESP_SUCCESS = 1;
+  RESP_FAIL = 2;
+}
+
+message Register {
+  repeated uint32 can_ids = 1;
+}
+
+message Response {
+  RespStatus status = 1;
+  string status_msg = 2;
+}
+
+message CANPacket {
+  bytes can_frame = 1;
+}
+
+message Command {
+  string cmd_msg = 1;
+}
+
+message VehicleIdentifiers {
+  string manifest_json = 1;
+}
+
+service WifiCanRpc {
+  rpc Init(Register) returns (Response);
+  rpc ReadCanFrame(google.protobuf.Empty) returns (CANPacket);
+  rpc WriteCanFrame(CANPacket) returns (Response);
+  rpc ReadCanStream(google.protobuf.Empty) returns (stream CANPacket);
+  rpc WriteCanStream(stream CANPacket) returns (Response);
+  rpc CanDumpStream(google.protobuf.Empty) returns (stream CANPacket);
+  rpc GetVehicleIdentifiers(google.protobuf.Empty) returns (VehicleIdentifiers);
+  rpc GetSwVersion(google.protobuf.Empty) returns (Response);
+  rpc ExecuteADBCommand(Command) returns (Response);
+}
