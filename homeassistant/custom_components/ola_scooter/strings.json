@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ola Scooter",
+        "description": "Enter the gateway address and API key, or a pairing code shown by the Android service.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "api_key": "API key",
+          "pairing_code": "Pairing code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the scooter service.",
+      "invalid_pairing_code": "The pairing code was rejected.",
+      "pairing_failed": "Could not reach the scooter service to pair.",
+      "api_key_or_pairing_required": "Enter an API key or a pairing code."
+    },
+    "abort": {
+      "already_configured": "This scooter is already configured.",
+      "cannot_connect": "Could not discover the scooter service."
+    }
+  }
+}
