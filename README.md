@@ -122,13 +122,26 @@ SSE and WebSocket exist only in the Python gateway. The Android service exposes
 - There are no automated tests yet (`tests/` is empty). Verify manually with
   `curl -H "X-API-Key: <key>" http://<gateway>:8765/api/v1/state`.
 
+## Credits
+
+This project stands on two GPL-3.0 community projects:
+
+- **[OpenDash](https://github.com/abhijithvijayan/opendash)** by
+  [Abhijith Vijayan](https://github.com/abhijithvijayan) — established the
+  `wifican` gRPC service on port 50005 and the local/IPv6 route to it.
+- **[Axiom](https://codeberg.org/pitzel/axiom)** by
+  [Jacob Pitzel](https://codeberg.org/pitzel) — source of the CAN signal
+  database (`can_database.json`, kept byte-identical) and the basis for
+  `wifican.proto` and the signal definitions used here.
+
+Neither project endorses this one, and neither is responsible for it.
+
 ## License
 
 GNU General Public License v3.0; see [`LICENSE`](LICENSE).
 
-The CAN signal database is derived from the community
-[Axiom](https://github.com/jpitzel/axiom) project by Jacob Pitzel and
-contributors, which is GPL-3.0. Protocol definitions are based on the published
-interoperability work in [OpenDash](https://github.com/openDsh/openpilot). See
-[`NOTICE`](NOTICE) for details. No Ola firmware, proprietary application code, or
-manufacturer assets are included.
+Because the CAN database and protocol definitions come from GPL-3.0 projects,
+this repository is GPL-3.0 as a whole. [`NOTICE`](NOTICE) lists exactly which
+files are derived from which upstream project and what was changed. No Ola
+firmware, proprietary application code, or manufacturer assets are included.
+

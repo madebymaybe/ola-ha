@@ -1,3 +1,8 @@
+// Protocol definitions for the scooter's wifican gRPC service.
+// Adapted from Axiom (https://codeberg.org/pitzel/axiom), GPL-3.0.
+// The write and ADB RPCs are declared for documentation only and are never
+// called by this project.
+
 syntax = "proto3";
 
 package wifican;
