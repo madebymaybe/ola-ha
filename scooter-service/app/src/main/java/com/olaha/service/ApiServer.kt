@@ -14,11 +14,16 @@ class ApiServer(
     private val state: StateStore,
     private val apiKey: String,
     private val pairingCode: String,
+    private val pairingAlreadyUsed: () -> Boolean,
+    private val markPairingUsed: () -> Unit,
+    private val onReady: () -> Unit,
     private val port: Int = 8765
 ) {
     private val executor = Executors.newCachedThreadPool()
     @Volatile private var running = false
-    @Volatile private var pairingUsed = false
+    private val pairingLock = Any()
+    private var failedPairAttempts = 0
+    private var pairingBlockedUntil = 0L
     private var server: ServerSocket? = null
 
     fun start() {
@@ -35,6 +40,7 @@ class ApiServer(
                     InetAddress.getByName("0.0.0.0")
                 )
                 Log.i(TAG, "HTTP API listening on 0.0.0.0:$port")
+                onReady()
                 while (running) {
                     try {
                         val client = server!!.accept()
@@ -86,14 +92,28 @@ class ApiServer(
                 }
                 method == "POST" && path == "/api/v1/pair" -> {
                     val supplied = runCatching { JSONObject(body).optString("code") }.getOrNull()
-                    if (!pairingUsed && supplied == pairingCode) {
-                        pairingUsed = true
-                        status = "200 OK"
-                        responseBody = JSONObject().put("api_key", apiKey).toString()
-                    } else {
-                        status = "401 Unauthorized"
-                        responseBody = """{"detail":"invalid pairing code"}"""
+                    val result = synchronized(pairingLock) {
+                        val now = System.currentTimeMillis()
+                        when {
+                            now < pairingBlockedUntil ->
+                                "429 Too Many Requests" to """{"detail":"pairing temporarily blocked"}"""
+                            !pairingAlreadyUsed() && supplied == pairingCode -> {
+                                failedPairAttempts = 0
+                                markPairingUsed()
+                                "200 OK" to JSONObject().put("api_key", apiKey).toString()
+                            }
+                            else -> {
+                                failedPairAttempts++
+                                if (failedPairAttempts >= 5) {
+                                    failedPairAttempts = 0
+                                    pairingBlockedUntil = now + 60_000
+                                }
+                                "401 Unauthorized" to """{"detail":"invalid pairing code"}"""
+                            }
+                        }
                     }
+                    status = result.first
+                    responseBody = result.second
                 }
                 !authorized -> {
                     status = "401 Unauthorized"

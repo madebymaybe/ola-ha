@@ -1,4 +1,4 @@
-# Ola Telemetry Service
+# OlaHA Telemetry Service
 
 Standalone Android service intended to run on the scooter head unit. It uses
 the local `127.0.0.1:50005` `wifican` service, decodes the community CAN
@@ -26,13 +26,18 @@ adb shell am start -n com.olaha.telemetry/com.olaha.service.MainActivity
 
 ## Pairing
 
-The activity displays a 6-digit pairing code and the fallback API key. Home
-Assistant can discover the service over mDNS (`_ola-telemetry._tcp`) and
-exchange the code for the key at `POST /api/v1/pair`. Manual host/API-key
-configuration also works.
+The activity displays the service status, host/port, 6-digit pairing code, a
+compact QR pairing payload, and the fallback API key. Home Assistant can
+discover the service over mDNS (`_ola-telemetry._tcp`) and exchange the code for
+the key at `POST /api/v1/pair`. Manual host/API-key configuration also works.
 
-The pairing code is single-use, but its used-state is held in memory: after the
-service restarts a new code can be used again. This is a beta limitation.
+The QR contains an `ola-scooter://pair` URI with version, host, port, and the
+one-time pairing code. It does not contain the permanent API key. A normal
+phone-camera scan does not automatically launch Home Assistant; use mDNS
+discovery in Home Assistant and enter the displayed code.
+
+The pairing code is single-use and its used-state is persisted. Clear the app
+data only if you intentionally need to pair a new Home Assistant instance.
 
 This version is deliberately read-only. It does not use ADB, root, arbitrary
 shell commands, CAN writes, or vehicle controls.

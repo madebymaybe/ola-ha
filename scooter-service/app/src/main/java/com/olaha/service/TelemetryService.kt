@@ -29,27 +29,46 @@ class TelemetryService : Service() {
     private var api: ApiServer? = null
     private var nsd: NsdAdvertiser? = null
     private var channel: ManagedChannel? = null
+    private var pairingUsed = false
 
     override fun onCreate() {
         super.onCreate()
         decoder = CanDecoder(this)
+        state.restoreDisplaySoc(
+            getSharedPreferences(PREFS, MODE_PRIVATE)
+                .takeIf { it.contains(KEY_DISPLAY_SOC) }
+                ?.getFloat(KEY_DISPLAY_SOC, Float.NaN)
+                ?.toDouble()
+        )
+        pairingUsed = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(PAIRING_USED, false)
         createChannel()
         startForeground(NOTIFICATION_ID, notification())
-        api = ApiServer(state, apiKey(this), pairingCode(this)).also { it.start() }
-        nsd = NsdAdvertiser(this).also { it.start() }
+        api = ApiServer(
+            state = state,
+            apiKey = apiKey(this),
+            pairingCode = pairingCode(this),
+            pairingAlreadyUsed = { pairingUsed },
+            markPairingUsed = {
+                pairingUsed = true
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(PAIRING_USED, true).apply()
+            },
+            onReady = { nsd = NsdAdvertiser(this).also { it.start() } },
+        ).also { it.start() }
         scope.launch { collectCan() }
     }
 
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Ola telemetry", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "OlaHA Telemetry Service", NotificationManager.IMPORTANCE_LOW)
         )
     }
 
     private fun notification(): Notification =
         NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Ola telemetry service")
+            .setContentTitle("OlaHA Telemetry Service")
             .setContentText("Read-only scooter telemetry API on port 8765")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
@@ -63,13 +82,20 @@ class TelemetryService : Service() {
                     .keepAliveTime(30, TimeUnit.SECONDS)
                     .build()
                 val stub = WifiCanRpcGrpcKt.WifiCanRpcCoroutineStub(channel!!)
+                state.updateCanRegistrationStatus("raw_dump")
                 state.connected = true
                 var count = 0
                 var second = System.currentTimeMillis()
-                stub.readCanStream(Empty.getDefaultInstance()).collect { packet ->
-                    decoder.decode(packet.canFrame.toByteArray())?.let { apply(it) }
-                    state.frames.incrementAndGet()
-                    count++
+                stub.canDumpStream(Empty.getDefaultInstance()).collect { packet ->
+                    val receivedAt = java.time.Instant.now().toString()
+                    state.markCanPacket(receivedAt)
+                    val vehicleFrame = decoder.decode(packet.canFrame.toByteArray())?.let {
+                        if (it.id !in CAN_ID_SET) return@let false
+                        val isVehicleFrame = state.markCanFrame(it.id, it.rawId, receivedAt)
+                        apply(it, receivedAt)
+                        isVehicleFrame
+                    } ?: false
+                    if (vehicleFrame) count++
                     val now = System.currentTimeMillis()
                     if (now - second >= 1000) {
                         state.framesPerSecond = count
@@ -78,125 +104,190 @@ class TelemetryService : Service() {
                     }
                 }
             } catch (_: Exception) {
-                state.connected = false
+                state.markDisconnected()
                 delay(2000)
             } finally {
+                state.markDisconnected()
                 channel?.shutdownNow()
                 channel = null
             }
         }
     }
 
-    private fun apply(frame: DecodedFrame) {
+    private fun apply(frame: DecodedFrame, receivedAt: String) {
+        state.lastFrame = "0x${frame.id.toString(16)}"
         val s = frame.signals
+        state.recordSocFrame(frame.id, s)
         when (frame.id) {
             850 -> {
-                state.batteryPercent = percent(s["Display_SoC"])
-                state.batteryHealthPercent = s["SOH_Disp"] ?: s["Pack_SoH"]
+                val displaySoc = s["Display_SoC"]
+                state.setBatteryPercent(displaySoc, "Display_SoC", 4)
+                displaySoc?.takeIf { it in 0.0..100.0 }?.let {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putFloat(KEY_DISPLAY_SOC, it.toFloat())
+                        .apply()
+                }
+                (s["SOH_Disp"] ?: s["Pack_SoH"])?.let { state.batteryHealthPercent = it }
             }
             288 -> {
-                state.batteryPercent = percent(s["Overall_SOC"])
-                state.batteryCurrent = s["Overall_Battery_Current"]
-                state.chargingCurrentA = positive(s["Overall_Battery_Current"])
-                state.chargingVoltageV = s["Overall_Charge_Voltage_limit"]
-                derivePower()
+                s["Overall_Battery_Current"]?.let { state.batteryCurrent = it }
+                updateChargeMeasurements()
             }
-            284 -> state.batteryPercent = percent(s["Pack_SOC_00"])
             336 -> {
-                state.packVoltage = s["Bus_Voltage_00"]
-                state.batteryPercent = percent(s["Available_Capacity_00"])
-                state.batteryHealthPercent = percent(s["Pack_SoH"])
-                state.cellVoltageDeltaV = s["Delta_Voltage_00"]
+                percent(s["Pack_SoH"])?.let { state.batteryHealthPercent = it }
+                s["Delta_Voltage_00"]?.let { state.cellVoltageDeltaReportedMv = it * 1000 }
+            }
+            320 -> {
+                s["Battery_Current_00"]?.let { state.batteryCurrent = it }
+                updateChargeMeasurements()
             }
             787 -> {
-                state.speedKmh = s["Vehicle_speed_in_kmph"]
-                state.motorTemperatureC = s["Motor_Temprature"] ?: s["Motor_Temperature"]
-                state.controllerTemperatureC = s["MCU_Temperatute"] ?: s["MCU_Temperature"]
+                s["Vehicle_speed_in_kmph"]?.let { state.speedKmh = it }
+                (s["Motor_Temprature"] ?: s["Motor_Temperature"])?.let {
+                    state.motorTemperatureC = it
+                }
+                (s["MCU_Temperatute"] ?: s["MCU_Temperature"])?.let {
+                    state.controllerTemperatureC = it
+                }
+            }
+            547 -> {
+                (s["Motor_Current"] ?: s["MCU_DC_Current"])?.let { state.motorCurrent = it }
+            }
+            347 -> {
+                s["Rear_Brake_Press"]?.let { state.frontBrakePressed = it == 1.0 }
+                s["Front_Brake_Press"]?.let { state.rearBrakePressed = it == 1.0 }
+            }
+            275 -> {
+                state.vehicleState = when ((s["Vehicle_Discharge_Mode"] ?: 0.0).toInt()) {
+                    0 -> "Parked"
+                    2 -> "Normal"
+                    3 -> "Sport"
+                    4 -> "Custom"
+                    5, 10, 13 -> "Reverse"
+                    6 -> "Eco"
+                    7 -> "Hyper"
+                    else -> "Unknown"
+                }
             }
             850 + 1 -> {
-                state.rangeKm = s["Vehicle_Range"] ?: s["Vehicle_Range_Normal"]
-                state.sideStandUp = s["Side_Stand_Status"] == 0.0
+                (s["Vehicle_Range"] ?: s["Vehicle_Range_Normal"])?.let { state.rangeKm = it }
+                s["Side_Stand_Status"]?.let { state.sideStandUp = it == 0.0 }
             }
-            0x144 -> state.locked = s["Vehicle_state_BCM_ULock"] == 1.0
+            0x144 -> {
+                val lockState = s["Vehicle_state_BCM_ULock"]
+                if (lockState != null) state.updateLockState(
+                    when (lockState) {
+                        1.0 -> false
+                        3.0 -> true
+                        else -> state.locked
+                    }
+                )
+            }
             0x180 -> {
-                state.chargingRatePercent = s["Charging_Rate"]
-                state.chargingVoltageV = s["DC_output_voltage_limit_parameter"]
+                state.chargingRatePercent = s["Charging_Rate"]?.takeIf { it > 0 }
                 if (state.chargerPluggedIn == null) {
                     state.charging = (state.chargingRatePercent ?: 0.0) > 0
                 }
-                derivePower()
+                updateChargeMeasurements()
             }
             400 -> {
-                state.chargeTimeTo80SlowMin = s["Time_to_chargeSC_80"]
-                state.chargeTimeToFullSlowMin = s["Time_to_Full_chargeSC_00"]
-                state.chargeTimeTo80FastMin = s["Time_to_chargeFC_80"]
-                state.chargeTimeToFullFastMin = s["Time_to_chargeFC_100"]
+                s["Time_to_chargeFC_100"]?.let { state.chargeTimeTo80SlowMin = it }
+                s["Time_to_Full_chargeSC_00"]?.let { state.chargeTimeToFullSlowMin = it }
             }
             352 -> {
-                state.packTemperatureC = s["Effective_Battery_Temperature_00"]
-                state.packTemperatureMinC = s["Battery_Temperature_Min_00"]
-                state.packTemperatureMaxC = s["Battery_Temperature_Max_00"]
+                s["Effective_Battery_Temperature_00"]?.let { state.packTemperatureC = it }
+                s["Battery_Temperature_Min_00"]?.let { state.packTemperatureMinC = it }
+                s["Battery_Temperature_Max_00"]?.let { state.packTemperatureMaxC = it }
             }
             420 -> {
-                state.packTemperatureMinC = listOfNotNull(
+                listOfNotNull(
                     s["BMS00_Pack_Temperature_01"], s["BMS00_Pack_Temperature_02"],
                     s["BMS00_Pack_Temperature_03"], s["BMS00_Pack_Temperature_04"]
-                ).minOrNull()
-                state.packTemperatureMaxC = listOfNotNull(
+                ).minOrNull()?.let { state.packTemperatureMinC = it }
+                listOfNotNull(
                     s["BMS00_Pack_Temperature_01"], s["BMS00_Pack_Temperature_02"],
                     s["BMS00_Pack_Temperature_03"], s["BMS00_Pack_Temperature_04"]
-                ).maxOrNull()
+                ).maxOrNull()?.let { state.packTemperatureMaxC = it }
             }
             423 -> {
-                state.packTemperatureC = s["BMS00_Battery_Temperature_Display"]
-                state.packTemperatureMinC = listOfNotNull(
+                s["BMS00_Battery_Temperature_Display"]?.let { state.packTemperatureC = it }
+                listOfNotNull(
                     s["BMS00_Pack_Temperature_05"], s["BMS00_Pack_Temperature_06"]
-                ).minOrNull()
-                state.packTemperatureMaxC = listOfNotNull(
+                ).minOrNull()?.let { state.packTemperatureMinC = it }
+                listOfNotNull(
                     s["BMS00_Pack_Temperature_05"], s["BMS00_Pack_Temperature_06"]
-                ).maxOrNull()
+                ).maxOrNull()?.let { state.packTemperatureMaxC = it }
             }
             424 -> {
-                state.packVoltage = s["BMS00_Battery_Pack_Voltage_Measured"]
-                state.pduTemperatureC = listOfNotNull(
+                s["BMS00_Battery_Pack_Voltage_Measured"]?.let { state.packVoltage = it }
+                listOfNotNull(
                     s["BMS00_PDU_Temperature_01"], s["BMS00_PDU_Temperature_02"]
-                ).maxOrNull()
-                state.balancingTemperatureC = s["BMS00_Cell_Balancing_Temperature"]
+                ).maxOrNull()?.let { state.pduTemperatureC = it }
+                s["BMS00_Cell_Balancing_Temperature"]?.let { state.balancingTemperatureC = it }
+                updateChargeMeasurements()
             }
             368 -> {
-                state.cellVoltageMinV = s["BMS0_Cell_Min_Voltage"]
-                state.cellVoltageMaxV = s["BMS0_Cell_Max_Voltage"]
+                if (!state.hasCompleteCellVoltages()) {
+                    val min = s["BMS0_Cell_Min_Voltage"]
+                    val max = s["BMS0_Cell_Max_Voltage"]
+                    if (min != null && max != null && min > 0 && max > 0) {
+                        state.cellVoltageMinV = min
+                        state.cellVoltageMaxV = max
+                        state.cellVoltageDeltaV = max - min
+                        state.cellVoltageDeltaMv = (max - min) * 1000
+                    }
+                }
             }
             531 -> {
-                state.chargingCurrentA = s["Charging_Current_Available_range"]
-                state.chargingVoltageV = s["Charging_Voltage_Available_range"]
-                derivePower()
+                // Advertised charger limits, not measured output.
             }
             1289 -> {
-                state.chargingCurrentA = s["DC_output_current"]
-                state.chargingVoltageV = s["Output_voltage"]
-                derivePower()
+                val outputCurrent = s["DC_output_current"]
+                val outputVoltage = s["Output_voltage"]
+                if (outputCurrent != null && outputVoltage != null &&
+                    outputCurrent > 0 && outputVoltage > 0
+                ) {
+                    state.chargingCurrentA = outputCurrent
+                    state.chargingVoltageV = outputVoltage
+                    state.chargingPowerW = outputCurrent * outputVoltage
+                }
             }
             1581 -> {
-                state.chargerPluggedIn = (s["Charger_Plugged_In"] ?: 0.0) > 0
-                state.charging = state.chargerPluggedIn
+                s["Charger_Plugged_In"]?.let { pluggedIn ->
+                    state.chargerPluggedIn = pluggedIn > 0
+                    updateChargeMeasurements()
+                }
             }
-            0x356, 323 -> s["Odometer"]?.let {
-                state.odometerKm = if (it > 1000) it / 1000 else it
+            0x356 -> s["Odometer_Value_in_mtrs"]?.let {
+                state.odometerKm = it / 1000.0
+            }
+            323 -> s["Odometer"]?.let {
+                state.odometerKm = it
             }
             1780 -> {
-                state.rangeEcoKm = s["Vehicle_Range_Limp"]
-                state.rangeKm = s["Vehicle_Range_Normal"] ?: state.rangeKm
-                state.rangeSportKm = s["Vehicle_Range_Sport"]
+                s["Vehicle_Range_Limp"]?.let { state.rangeEcoKm = it }
+                s["Vehicle_Range_Normal"]?.let { state.rangeKm = it }
+                s["Vehicle_Range_Sport"]?.let { state.rangeSportKm = it }
             }
         }
-        state.updatedAt = java.time.Instant.now().toString()
+        if (frame.id in setOf(421, 422, 425, 426)) {
+            state.updateCellVoltages(s)
+        }
+        state.updatedAt = receivedAt
     }
 
-    private fun derivePower() {
-        val amps = state.chargingCurrentA
-        val volts = state.chargingVoltageV
-        if (amps != null && volts != null) state.chargingPowerW = kotlin.math.abs(amps * volts)
+    private fun updateChargeMeasurements() {
+        val amps = state.batteryCurrent ?: return
+        val chargingAmps = maxOf(0.0, amps)
+        state.charging = amps > 0
+        state.chargingCurrentA = chargingAmps
+        val volts = state.packVoltage
+        if (volts != null && amps > 0) {
+            state.chargingVoltageV = volts
+            state.chargingPowerW = chargingAmps * volts
+        } else if (amps <= 0) {
+            state.chargingPowerW = 0.0
+        }
     }
 
     private fun percent(value: Double?): Double? = value?.let {
@@ -225,7 +316,19 @@ class TelemetryService : Service() {
         private const val NOTIFICATION_ID = 8765
         private const val PREFS = "ola_telemetry"
         private const val KEY = "api_key"
+        private const val KEY_DISPLAY_SOC = "display_soc_percent"
         private const val PAIRING_KEY = "pairing_code"
+        private const val PAIRING_USED = "pairing_used"
+        private val CAN_IDS = listOf(
+            850, 851, 323, 787, 0x11C, 0x120, 0x140, 0x150, 0x15B, 0x160,
+            0x170, 0x180, 0x190, 0x1A4, 0x1A5, 0x1A6, 0x1A7, 0x1A8, 0x1A9,
+            0x1AA, 0x1B0, 0x1B1, 0x144, 0x356, 0x6F4, 0x113, 0x313, 0x223,
+            0x224, 0x217, 0x218, 0x219, 0x122, 0x210, 0x213, 0x333, 0x334,
+            0x410, 0x411, 0x430, 0x431, 0x508, 0x66E, 0x670, 0x6DA, 531,
+            1289, 1581, 421, 422, 425, 426, 420, 423, 424, 368, 400, 547,
+            275, 288, 336, 320, 284, 854, 1780
+        )
+        private val CAN_ID_SET = CAN_IDS.toSet()
 
         fun apiKey(context: Context): String {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

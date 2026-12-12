@@ -7,7 +7,7 @@
 
     <application
         android:theme="@style/AppTheme"
-        android:label="Ola Telemetry Service"
+        android:label="OlaHA Telemetry Service"
         android:allowBackup="false">
         <activity
             android:name="com.olaha.service.MainActivity"

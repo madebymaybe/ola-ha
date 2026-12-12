@@ -16,7 +16,7 @@ def create_app(state: StateStore, api_key: str) -> FastAPI:
             "An API key is required: an empty key would expose vehicle telemetry "
             "without authentication."
         )
-    app = FastAPI(title="Ola Scooter Gateway", version="0.1.0")
+    app = FastAPI(title="OlaHA Telemetry Gateway", version="0.2.0")
 
     def authorize(key: str | None) -> None:
         if api_key and key != api_key:

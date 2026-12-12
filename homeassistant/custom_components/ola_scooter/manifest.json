@@ -1,6 +1,6 @@
 {
   "domain": "ola_scooter",
-  "name": "Ola Scooter",
+  "name": "OlaHA Telemetry Service",
   "version": "0.2.0",
   "requirements": [],
   "config_flow": true,

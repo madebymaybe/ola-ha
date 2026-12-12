@@ -1,10 +1,12 @@
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import PERCENTAGE, UnitOfSpeed, UnitOfTemperature
+from homeassistant.const import EntityCategory, PERCENTAGE, UnitOfSpeed, UnitOfTemperature
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 
 SENSORS = {
+    "telemetry_status": ("Telemetry status", None, None, None),
+    "battery_percent_source": ("Battery SOC source", None, None, None),
     "battery_percent": ("Battery", PERCENTAGE, "measurement", "battery"),
     "battery_health_percent": ("Battery health", PERCENTAGE, "measurement", None),
     "range_km": ("Range", "km", "measurement", "distance"),
@@ -14,8 +16,7 @@ SENSORS = {
     "odometer_km": ("Odometer", "km", "total_increasing", "distance"),
     "pack_voltage": ("Pack voltage", "V", "measurement", "voltage"),
     "battery_current": ("Battery current", "A", "measurement", "current"),
-    "charging_current_a": ("Charging current", "A", "measurement", "current"),
-    "charging_voltage_v": ("Charging voltage", "V", "measurement", "voltage"),
+    "motor_current": ("Motor current", "A", "measurement", "current"),
     "charging_power_w": ("Charging power", "W", "measurement", "power"),
     "motor_temperature_c": ("Motor temperature", UnitOfTemperature.CELSIUS, "measurement", "temperature"),
     "controller_temperature_c": ("Controller temperature", UnitOfTemperature.CELSIUS, "measurement", "temperature"),
@@ -24,14 +25,11 @@ SENSORS = {
     "pack_temperature_max_c": ("Pack temperature maximum", UnitOfTemperature.CELSIUS, "measurement", "temperature"),
     "pdu_temperature_c": ("PDU temperature", UnitOfTemperature.CELSIUS, "measurement", "temperature"),
     "balancing_temperature_c": ("Cell balancing temperature", UnitOfTemperature.CELSIUS, "measurement", "temperature"),
-    "charging_rate_percent": ("Charging rate", PERCENTAGE, "measurement", None),
     "charge_time_to_80_slow_min": ("Time to 80% (slow)", "min", "measurement", "duration"),
     "charge_time_to_full_slow_min": ("Time to full (slow)", "min", "measurement", "duration"),
-    "charge_time_to_80_fast_min": ("Time to 80% (fast)", "min", "measurement", "duration"),
-    "charge_time_to_full_fast_min": ("Time to full (fast)", "min", "measurement", "duration"),
     "cell_voltage_min_v": ("Cell voltage minimum", "V", "measurement", "voltage"),
     "cell_voltage_max_v": ("Cell voltage maximum", "V", "measurement", "voltage"),
-    "cell_voltage_delta_v": ("Cell voltage delta", "V", "measurement", "voltage"),
+    "cell_voltage_delta_mv": ("Cell voltage delta", "mV", "measurement", "voltage"),
     "frames_per_second": ("CAN frames per second", "frames/s", "measurement", None),
 }
 
@@ -46,12 +44,34 @@ class OlaSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self.key = key
         self._attr_name = name
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
+        entity_key = "cell_voltage_delta_v" if key == "cell_voltage_delta_mv" else key
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{entity_key}"
         self._attr_native_unit_of_measurement = unit
         self._attr_state_class = state_class
         self._attr_device_class = device_class
-        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "Ola Scooter"}
+        if key in ("telemetry_status", "battery_percent_source"):
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "OlaHA Telemetry Service"}
 
     @property
     def native_value(self):
-        return self.coordinator.data.get(self.key) if self.coordinator.data else None
+        if not self.coordinator.data:
+            return None
+        value = self.coordinator.data.get(self.key)
+        if self.key == "telemetry_status" and isinstance(value, str):
+            return value.replace("_", " ").title()
+        return value
+
+    @property
+    def available(self):
+        return super().available
+
+    @property
+    def extra_state_attributes(self):
+        data = self.coordinator.data or {}
+        return {
+            "telemetry_status": data.get("telemetry_status"),
+            "telemetry_stale": data.get("vehicle_data_available") is False,
+            "last_decoded_frame_at": data.get("last_decoded_frame_at"),
+            "last_vehicle_frame_at": data.get("last_vehicle_frame_at"),
+        }

@@ -3,7 +3,7 @@ package com.olaha.service
 import android.content.Context
 import org.json.JSONObject
 
-data class DecodedFrame(val id: Int, val signals: Map<String, Double>)
+data class DecodedFrame(val id: Int, val rawId: Int, val signals: Map<String, Double>)
 
 private data class SignalSpec(
     val name: String,
@@ -49,13 +49,14 @@ class CanDecoder(context: Context) {
 
     fun decode(frame: ByteArray): DecodedFrame? {
         if (frame.size < 16) return null
-        val id = ((frame[0].toInt() and 0xff) shl 24) or
+        val rawId = ((frame[0].toInt() and 0xff) shl 24) or
             ((frame[1].toInt() and 0xff) shl 16) or
             ((frame[2].toInt() and 0xff) shl 8) or
             (frame[3].toInt() and 0xff)
+        val id = rawId and 0x1FFFFFFF
         val payload = frame.copyOfRange(8, 16)
         val values = messages[id].orEmpty().associate { it.name to extract(payload, it) }
-        return DecodedFrame(id, values)
+        return DecodedFrame(id, rawId, values)
     }
 
     private fun extract(data: ByteArray, spec: SignalSpec): Double {

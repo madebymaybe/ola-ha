@@ -1,9 +1,10 @@
-# Ola Scooter Home Assistant Gateway
+# OlaHA S1 Read-only Telemetry
 
-Read-only local telemetry for Ola S1 scooters, built on the community `wifican`
-gRPC service.
+Read-only local telemetry for Ola S1 scooters, with a scooter-resident Android
+service, a Python gateway, and a Home Assistant custom integration. It uses the
+community `wifican` gRPC service and exposes a shared HTTP API on port `8765`.
 
-> **Status: beta (0.1.x).** This works on the hardware it was developed
+> **Status: beta (0.2.x).** This works on the hardware it was developed
 > against, but nothing here is stable yet. The API is intentionally read-only:
 > no ADB, no shell, no CAN writes, no lock/unlock, no vehicle-mode control.
 >
@@ -15,11 +16,12 @@ gRPC service.
 | Path | Runs on | Purpose |
 | --- | --- | --- |
 | `gateway/` | PC, Raspberry Pi, Docker | Python FastAPI + gRPC client. Decodes CAN frames and serves the HTTP API on port 8765. |
-| `scooter-service/` | Scooter head unit (Android) | Kotlin service that talks to the local `127.0.0.1:50005` wifican service and serves the same API. |
+| `scooter-service/` | Scooter head unit (Android) | **OlaHA Telemetry Service** talks to the local `127.0.0.1:50005` wifican service and serves the same API. |
 | `homeassistant/custom_components/ola_scooter/` | Home Assistant | Polls `/api/v1/state` every 5 seconds and exposes sensors. |
 
-Run either the Python gateway or the Android service. All three components
-share one contract on port 8765.
+Run either the Python gateway or the Android service. The Home Assistant
+integration connects to whichever one is running. All three components share
+one read-only contract on port 8765.
 
 ## Requirements
 
@@ -75,9 +77,26 @@ Gradle daemon with Java 11 as the bytecode target. See
 1. Copy `homeassistant/custom_components/ola_scooter` into
    `<config>/custom_components/ola_scooter`.
 2. Restart Home Assistant.
-3. Add **Ola Scooter** from *Settings → Devices & services*.
-4. Enter the gateway host and API key, or use the pairing code shown by the
-   Android app.
+3. Add **OlaHA Telemetry Service** from *Settings → Devices & services*.
+4. Enter the gateway host and API key, or use mDNS discovery and the pairing
+   code shown by the Android app.
+
+### Android pairing
+
+The scooter app shows a compact QR code on the right side of the screen. Its
+payload is a one-time pairing URI, for example:
+
+```text
+ola-scooter://pair?v=1&host=192.168.1.50&port=8765&code=123456
+```
+
+The QR contains the scooter address, API port, and short pairing code. It does
+not contain the permanent API key. Phone-camera scanning currently displays the
+URI; it does not directly launch the Home Assistant app because Home Assistant
+does not expose a standard deep link for pre-filling arbitrary custom
+integration flows. The fastest supported flow is mDNS discovery in Home
+Assistant followed by entering the six-digit code. The API key remains
+available as a manual fallback.
 
 Entities are read-only: battery, battery health, range (normal/eco/sport), speed,
 odometer, pack voltage and current, charging current/voltage/power/rate, charge
@@ -106,9 +125,9 @@ SSE and WebSocket exist only in the Python gateway. The Android service exposes
   with an empty key, which previously would have disabled authentication.
 - The API key is stored in plaintext by Home Assistant and in Android
   `SharedPreferences`. Treat it as a LAN credential, not a secret of record.
-- The Android pairing code is single-use, but pairing state lives in memory, so
-  it becomes available again after the service restarts. Re-pair if that matters
-  to you.
+- The Android pairing code is single-use and its used-state is persisted. Clear
+  the Android app data only if you intentionally need to pair a new Home
+  Assistant instance.
 
 ## Development notes
 

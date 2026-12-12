@@ -4,24 +4,26 @@ import asyncio
 import logging
 import time
 from contextlib import suppress
-
-import grpc
-from google.protobuf.empty_pb2 import Empty
+from datetime import datetime, timezone
 
 from .decoder import CanDecoder
 from .state import StateStore
-from . import wifican_pb2, wifican_pb2_grpc
 
 LOG = logging.getLogger(__name__)
 
 # IDs used by the OpenDash/Axiom community decoders.
 FILTER_IDS = [
     850, 851, 323, 787, 0x11C, 0x120, 0x140, 0x150, 0x15B, 0x160,
-    0x170, 0x180, 0x190, 0x1A4, 0x1A7, 0x1A8, 0x1A9, 0x1B0, 0x1B1,
+    0x170, 0x180, 0x190, 0x1A4, 0x1A5, 0x1A6, 0x1A7, 0x1A8, 0x1A9,
+    0x1AA, 0x1B0, 0x1B1,
     0x144, 0x356, 0x6F4, 0x113, 0x313, 0x223, 0x224, 0x217, 0x218, 0x219,
     0x122, 0x210, 0x213, 0x333, 0x334, 0x410, 0x411, 0x430,
     0x431, 0x508, 0x66E, 0x670, 0x6DA, 531, 1289, 1581,
 ]
+TRACKED_CAN_IDS = set(FILTER_IDS) | {
+    275, 288, 320, 336, 347, 352, 368, 400, 420, 421, 422, 423, 424,
+    425, 426, 531, 787, 1289, 1581, 1780,
+}
 
 
 class Collector:
@@ -30,6 +32,7 @@ class Collector:
         self.state = state
         self.decoder = CanDecoder()
         self._stop = asyncio.Event()
+        self._cell_voltages: dict[str, float] = {}
 
     async def run(self) -> None:
         delay = 1
@@ -49,36 +52,33 @@ class Collector:
         self._stop.set()
 
     async def _connect(self) -> None:
+        import grpc
+        from google.protobuf.empty_pb2 import Empty
+
+        from . import wifican_pb2_grpc
+
         host = self.host
+        self._cell_voltages.clear()
         if ":" in host and not host.startswith("["):
             host = f"[{host}]"
         target = f"{host}:50005"
         LOG.info("connecting to %s", target)
         async with grpc.aio.insecure_channel(target) as channel:
             stub = wifican_pb2_grpc.WifiCanRpcStub(channel)
-            # Some firmware exposes Init (OpenDash protocol); Axiom firmware
-            # accepts ReadCanStream directly. Probe Init without requiring it.
-            try:
-                response = await stub.Init(
-                    wifican_pb2.Register(can_ids=FILTER_IDS),
-                    timeout=3,
-                )
-                if response.status not in (0, 1):
-                    raise RuntimeError(response.status_msg or "Init refused")
-            except grpc.aio.AioRpcError as exc:
-                if exc.code() not in (grpc.StatusCode.UNIMPLEMENTED,
-                                      grpc.StatusCode.UNKNOWN):
-                    raise
-                LOG.info("Init unavailable; using unfiltered stream")
-
             self.state.replace(connected=True, host=self.host)
             count = 0
             started = time.monotonic()
-            async for packet in stub.ReadCanStream(Empty()):
+            async for packet in stub.CanDumpStream(Empty()):
+                received_at = datetime.now(timezone.utc).isoformat()
+                self.state.mark_can_packet(received_at)
                 decoded = self.decoder.decode(packet.can_frame)
-                if decoded:
+                if decoded and decoded[0] in TRACKED_CAN_IDS:
+                    vehicle_frame = self.state.mark_can_frame(decoded[0], received_at)
                     self._apply(*decoded)
-                count += 1
+                else:
+                    vehicle_frame = False
+                if vehicle_frame:
+                    count += 1
                 elapsed = time.monotonic() - started
                 if elapsed >= 1:
                     self.state.update(frames_per_second=round(count / elapsed))
@@ -92,58 +92,44 @@ class Collector:
         # Axiom's database uses decimal CAN IDs; these constants are the same
         # IDs written in hexadecimal for readability.
         if can_id == 850:  # Display battery SOC and pack SOH.
-            self.state.update(
-                battery_percent=s.get("Display_SoC"),
-                battery_health_percent=s.get("SOH_Disp") or s.get("Pack_SoH"),
-            )
+            self.state.record_soc_frame(can_id, "Display_SoC", s.get("Display_SoC"))
+            self.state.set_battery_percent(s.get("Display_SoC"), "Display_SoC", 4)
+            self.state.update(battery_health_percent=s.get("SOH_Disp") or s.get("Pack_SoH"))
         elif can_id == 288:  # Overall battery state.
-            self.state.update(
-                battery_percent=_percent(s.get("Overall_SOC")),
-                battery_current=s.get("Overall_Battery_Current"),
-                charging_current_a=_positive(s.get("Overall_Battery_Current")),
-                charging_voltage_v=s.get("Overall_Charge_Voltage_limit"),
-            )
-            self._derive_charging_power()
-        elif can_id == 284:
-            self.state.update(battery_percent=_percent(s.get("Pack_SOC_00")))
+            self.state.record_soc_frame(can_id, "Overall_SOC", s.get("Overall_SOC"))
+            self.state.update(battery_current=s.get("Overall_Battery_Current"))
+            self._update_charge_measurements()
         elif can_id == 336:
             self.state.update(
-                pack_voltage=s.get("Bus_Voltage_00"),
-                battery_percent=_percent(s.get("Available_Capacity_00")),
                 battery_health_percent=_percent(s.get("Pack_SoH")),
-                cell_voltage_delta_v=s.get("Delta_Voltage_00"),
+                cell_voltage_delta_reported_mv=_millivolts(s.get("Delta_Voltage_00")),
             )
         elif can_id == 0x140:
-            current = s.get("Battery_Current_00") or s.get("Battery_Current")
-            self.state.update(
-                battery_current=current,
-                charging_current_a=_positive(current),
-            )
-            self._derive_charging_power()
+            current = s.get("Battery_Current_00")
+            if current is None:
+                current = s.get("Battery_Current")
+            self.state.update(battery_current=current)
+            self._update_charge_measurements()
         elif can_id == 0x144:
             lock = s.get("Vehicle_state_BCM_ULock")
             if lock is not None:
-                self.state.update(locked=lock == 1)
-        elif can_id == 0x150:
-            self.state.update(pack_voltage=s.get("Bus_Voltage") or s.get("Bus_Voltage_00"))
+                if lock == 3:
+                    self._cell_voltages.clear()
+                self.state.update(
+                    locked=True if lock == 3 else False if lock == 1 else None
+                )
         elif can_id == 0x180:
             rate = s.get("Charging_Rate")
-            self.state.update(
-                charging_rate_percent=rate,
-                charging_voltage_v=s.get("DC_output_voltage_limit_parameter"),
-            )
+            if rate is not None and rate > 0:
+                self.state.update(charging_rate_percent=rate)
+            else:
+                self.state.clear("charging_rate_percent")
             self._update_charging_state(rate)
-            self._derive_charging_power()
+            self._update_charge_measurements()
         elif can_id == 400:
             self.state.update(
-                charge_time_to_80_slow_min=s.get("Time_to_chargeSC_80"),
+                charge_time_to_80_slow_min=s.get("Time_to_chargeFC_100"),
                 charge_time_to_full_slow_min=s.get("Time_to_Full_chargeSC_00"),
-                charge_time_to_80_fast_min=s.get("Time_to_chargeFC_80"),
-                charge_time_to_full_fast_min=s.get("Time_to_chargeFC_100"),
-            )
-        elif can_id == 0x1A8:
-            self.state.update(
-                pack_voltage=s.get("Pack_Voltage") or s.get("Pack_Voltage_Measured")
             )
         elif can_id == 352:
             self.state.update(
@@ -187,26 +173,36 @@ class Collector:
                 ),
                 balancing_temperature_c=s.get("BMS00_Cell_Balancing_Temperature"),
             )
+            self._update_charge_measurements()
         elif can_id == 368:
-            self.state.update(
-                cell_voltage_min_v=s.get("BMS0_Cell_Min_Voltage"),
-                cell_voltage_max_v=s.get("BMS0_Cell_Max_Voltage"),
-            )
+            if len(self._cell_voltages) < 14:
+                self._set_cell_extrema(
+                    s.get("BMS0_Cell_Min_Voltage"),
+                    s.get("BMS0_Cell_Max_Voltage"),
+                )
+        elif can_id in (421, 422, 425, 426):
+            for name, value in s.items():
+                if name.startswith("Cell_Voltage_Cell_") and value > 0:
+                    self._cell_voltages[name] = value
+            if len(self._cell_voltages) == 14:
+                cells = tuple(self._cell_voltages.values())
+                self._set_cell_extrema(min(cells), max(cells))
         elif can_id == 531:
-            self.state.update(
-                charging_current_a=s.get("Charging_Current_Available_range"),
-                charging_voltage_v=s.get("Charging_Voltage_Available_range"),
-            )
-            self._derive_charging_power()
+            # Available-range limit, not measured charger output.
+            pass
         elif can_id == 1289:
-            self.state.update(
-                charging_current_a=s.get("DC_output_current"),
-                charging_voltage_v=s.get("Output_voltage"),
-            )
-            self._derive_charging_power()
+            output_current = s.get("DC_output_current")
+            output_voltage = s.get("Output_voltage")
+            if output_current and output_voltage:
+                self.state.update(
+                    charging_current_a=abs(output_current),
+                    charging_voltage_v=output_voltage,
+                    charging_power_w=abs(output_current * output_voltage),
+                )
         elif can_id == 1581:
             plugged = (s.get("Charger_Plugged_In") or 0) > 0
-            self.state.update(charger_plugged_in=plugged, charging=plugged)
+            self.state.update(charger_plugged_in=plugged)
+            self._update_charge_measurements()
         elif can_id == 0x223:
             self.state.update(motor_current=s.get("Motor_Current") or s.get("MCU_DC_Current"))
         elif can_id == 787:  # Speed, motor/controller temperatures, RPM.
@@ -217,20 +213,25 @@ class Collector:
             )
         elif can_id == 0x313:
             self.state.update(controller_temperature_c=s.get("MCU_Temperature") or s.get("MCU_Temparature"))
-        elif can_id in (0x143, 0x356, 323):
+        elif can_id == 0x356:
+            odo = s.get("Odometer_Value_in_mtrs")
+            if odo is not None:
+                self.state.update(odometer_km=odo / 1000)
+        elif can_id in (0x143, 323):
             odo = s.get("Odometer")
             if odo is not None:
-                self.state.update(odometer_km=odo / 1000 if odo > 1000 else odo)
+                self.state.update(odometer_km=odo)
         elif can_id == 0x6F4:
             self.state.update(
                 range_eco_km=s.get("Vehicle_Range_Eco") or s.get("Vehicle_Range_Limp"),
                 range_km=s.get("Vehicle_Range_Normal") or s.get("Vehicle_Range"),
                 range_sport_km=s.get("Vehicle_Range_Sport"),
             )
-        elif can_id == 0x6AC:
-            self.state.update(front_brake_pressed=s.get("Front_Brake_Press") == 1)
-        elif can_id == 0x6AD:
-            self.state.update(rear_brake_pressed=s.get("Rear_Brake_Press") == 1)
+        elif can_id == 347:  # Brake inputs and vehicle discharge mode request.
+            self.state.update(
+                front_brake_pressed=s.get("Rear_Brake_Press") == 1,
+                rear_brake_pressed=s.get("Front_Brake_Press") == 1,
+            )
         elif can_id == 851:
             self.state.update(
                 range_km=s.get("Vehicle_Range") or s.get("Vehicle_Range_Normal"),
@@ -242,12 +243,35 @@ class Collector:
         if current["charger_plugged_in"] is None:
             self.state.update(charging=bool(rate and rate > 0))
 
-    def _derive_charging_power(self) -> None:
+    def _update_charge_measurements(self) -> None:
         current = self.state.get()
-        amps = current.get("charging_current_a")
-        volts = current.get("charging_voltage_v")
-        if amps is not None and volts is not None:
-            self.state.update(charging_power_w=abs(amps * volts))
+        amps = current.get("battery_current")
+        volts = current.get("pack_voltage")
+        if amps is None:
+            return
+        charging_amps = max(0.0, amps)
+        self.state.update(
+            charging=amps > 0,
+            charging_current_a=charging_amps,
+        )
+        if volts is not None and amps > 0:
+            self.state.update(
+                charging_voltage_v=volts,
+                charging_power_w=charging_amps * volts,
+            )
+        elif amps <= 0:
+            self.state.update(charging_power_w=0.0)
+
+    def _set_cell_extrema(self, minimum: float | None, maximum: float | None) -> None:
+        if minimum is None or maximum is None or minimum <= 0 or maximum <= 0:
+            return
+        spread = maximum - minimum
+        self.state.update(
+            cell_voltage_min_v=minimum,
+            cell_voltage_max_v=maximum,
+            cell_voltage_delta_v=spread,
+            cell_voltage_delta_mv=spread * 1000,
+        )
 
 
 def _percent(value: float | None) -> float | None:
@@ -261,8 +285,8 @@ def _percent(value: float | None) -> float | None:
     return value / 100 if value <= 10000 else None
 
 
-def _positive(value: float | None) -> float | None:
-    return abs(value) if value is not None else None
+def _millivolts(value: float | None) -> float | None:
+    return value * 1000 if value is not None else None
 
 
 def _minimum(*values: float | None) -> float | None:

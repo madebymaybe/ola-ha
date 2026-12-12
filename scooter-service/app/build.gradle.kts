@@ -6,13 +6,16 @@ plugins {
 android {
     namespace = "com.olaha.service"
     compileSdk = 37
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "com.olaha.telemetry"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 9
+        versionName = "0.3.7"
     }
 
     compileOptions {
@@ -36,6 +39,7 @@ dependencies {
     implementation("io.grpc:grpc-protobuf-lite:1.85.1")
     implementation("io.grpc:grpc-stub:1.85.1")
     implementation("io.grpc:grpc-kotlin-stub:1.5.0")
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 protobuf {

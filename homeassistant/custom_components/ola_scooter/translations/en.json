@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Ola Scooter",
-        "description": "Enter the gateway address and API key, or a pairing code shown by the Android service.",
+        "title": "OlaHA Telemetry Service",
+        "description": "For an automatically discovered service, enter the pairing code shown by the Android service. For manual setup, enter the host and port plus an API key or pairing code.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -14,6 +14,8 @@
     },
     "error": {
       "cannot_connect": "Could not connect to the scooter service.",
+      "host_required": "Enter the scooter service host.",
+      "invalid_port": "Enter a valid port from 1 to 65535.",
       "invalid_pairing_code": "The pairing code was rejected.",
       "pairing_failed": "Could not reach the scooter service to pair.",
       "api_key_or_pairing_required": "Enter an API key or a pairing code."
