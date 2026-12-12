@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         }
         layout.addView(TextView(this).apply {
             text = buildString {
-                appendLine("OlaHA Telemetry Service")
+                appendLine("Ola HA Telemetry")
                 appendLine("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
                 appendLine()
                 appendLine("Service status: running")
@@ -46,7 +46,7 @@ class MainActivity : Activity() {
                 appendLine("Home Assistant pairing code:")
                 appendLine(pairingCode)
                 appendLine()
-                appendLine("Open Home Assistant and add OlaHA Telemetry Service.")
+                appendLine("Open Home Assistant and add Ola HA Telemetry.")
                 appendLine("Use mDNS discovery, then enter this code.")
                 appendLine()
                 appendLine("API key fallback:")

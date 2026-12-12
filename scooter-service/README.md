@@ -1,4 +1,4 @@
-# OlaHA Telemetry Service
+# Ola HA Telemetry
 
 Standalone Android service intended to run on the scooter head unit. It uses
 the local `127.0.0.1:50005` `wifican` service, decodes the community CAN
