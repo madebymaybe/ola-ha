@@ -33,7 +33,7 @@ currently launch and prefill an arbitrary HA custom config flow, so mDNS and
 manual setup remain necessary fallbacks.
 
 Zeroconf must not be treated as universal device discovery: multicast can be
-blocked by VLANs, Wi-Fi isolation, Docker networking, or sleeping scooters.
+blocked by VLANs, Wi-Fi isolation, or sleeping scooters.
 The current unique ID is address-based because the local API does not yet
 provide a verified stable vehicle identity. Replacing it with a VIN, serial,
 or hardware identifier requires evidence that the identifier is available and
@@ -76,4 +76,4 @@ boundary.
 - HA network discovery:
   https://developers.home-assistant.io/docs/network_discovery
 - Project implementation:
-  `homeassistant/custom_components/ola_scooter/`
+  `custom_components/ola_scooter/`

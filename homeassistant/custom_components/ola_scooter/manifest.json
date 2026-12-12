@@ -1,9 +1,0 @@
-{
-  "domain": "ola_scooter",
-  "name": "OlaHA Telemetry Service",
-  "version": "0.2.0",
-  "requirements": [],
-  "config_flow": true,
-  "zeroconf": ["_ola-telemetry._tcp.local."],
-  "iot_class": "local_polling"
-}

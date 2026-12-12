@@ -3,6 +3,9 @@
 Contributions are welcome, especially decoder fixtures, Home Assistant
 compatibility improvements, and hardware validation.
 
+The Home Assistant integration lives at `custom_components/ola_scooter/`;
+the Python gateway is retained for developer/testing and legacy use.
+
 ## Safety requirements
 
 This project is strictly read-only. Contributions must not add ADB, shell,
@@ -15,6 +18,9 @@ consistent with the port `8765` HTTP contract.
 ```powershell
 cd gateway
 python -m compileall -q ola_gateway
+
+cd ..
+python -m compileall -q custom_components/ola_scooter
 
 cd ..\scooter-service
 .\gradlew.bat :app:assembleDebug

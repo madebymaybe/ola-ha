@@ -18,6 +18,24 @@ android {
         versionName = "0.3.7"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("OLA_RELEASE_KEYSTORE")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("OLA_RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OLA_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("OLA_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

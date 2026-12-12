@@ -65,7 +65,8 @@ omits them entirely.
 ```text
 vehicle CAN bus
     -> scooter wifican service :50005
-       -> Python gateway OR OlaHA Telemetry Service
+        -> OlaHA Telemetry Service (supported user backend)
+           OR Python gateway (developer/test and legacy backend)
           -> read-only HTTP :8765
              -> Home Assistant polling integration
 ```
