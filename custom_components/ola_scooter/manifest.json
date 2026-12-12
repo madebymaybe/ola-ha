@@ -1,6 +1,6 @@
 {
   "domain": "ola_scooter",
-  "name": "OlaHA Telemetry Service",
+  "name": "Ola HA Telemetry",
   "codeowners": ["@madebymaybe"],
   "config_flow": true,
   "documentation": "https://github.com/madebymaybe/ola-ha/blob/master/docs/INSTALLATION.md",

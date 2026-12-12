@@ -26,7 +26,7 @@ class OlaBinary(CoordinatorEntity, BinarySensorEntity):
         self._attr_device_class = "connectivity" if key in (
             "connected", "vehicle_data_available"
         ) else None
-        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "OlaHA Telemetry Service"}
+        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "Ola HA Telemetry"}
 
     @property
     def available(self):

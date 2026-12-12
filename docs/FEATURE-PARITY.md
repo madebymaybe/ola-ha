@@ -1,10 +1,10 @@
 # Feature parity matrix
 
 This matrix compares OpenDash's public feature surface with the narrower
-OlaHA read-only telemetry objective. “No” is intentional where a feature would
+Ola HA read-only telemetry objective. “No” is intentional where a feature would
 require control, stock Binder access, cloud services, or UI work.
 
-| OpenDash capability | OlaHA status | Reason / boundary |
+| OpenDash capability | Ola HA status | Reason / boundary |
 | --- | --- | --- |
 | Speed, battery SOC, range, odometer | Supported | Local CAN stream and HTTP sensors |
 | Normal/eco/sport range | Supported where frames are present | CAN fields; availability varies by firmware |

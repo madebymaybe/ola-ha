@@ -1,6 +1,6 @@
-# OlaHA S1 Read-only Telemetry
+# Ola HA — S1 Read-only Telemetry
 
-OlaHA provides local, read-only telemetry for compatible Ola S1 scooters through
+Ola HA provides local, read-only telemetry for compatible Ola S1 scooters through
 a scooter-resident Android service and a Home Assistant integration.
 
 > **Beta 0.3.x:** hardware and firmware coverage is limited; stability is not
@@ -10,12 +10,12 @@ a scooter-resident Android service and a Home Assistant integration.
 
 ## Supported user setup
 
-1. Install the **Ola Scooter** integration from HACS using this repository as a
-   custom repository (Integration category), then restart Home Assistant.
+1. Add this repository to HACS as a custom repository (Integration category),
+   install **Ola HA — Scooter Telemetry**, then restart Home Assistant.
 2. Download the Android APK from [GitHub Releases](https://github.com/madebymaybe/ola-ha/releases)
    and sideload it on the scooter head unit. Sideloading is the currently
    supported installation route.
-3. In Home Assistant, add **OlaHA Telemetry Service**. Use mDNS discovery and
+3. In Home Assistant, add **Ola HA Telemetry**. Use mDNS discovery and
    the six-digit code displayed by the Android app, or enter the host and API
    key manually. The app's QR contains an `ola-scooter://pair` URI with host,
    port `8765`, and a one-time code; scanning it does not launch HA automatically.
@@ -44,5 +44,5 @@ The API and Home Assistant entities are read-only. Keep local telemetry on a
 trusted network; do not expose it to the public internet. This project builds on
 GPL-3.0 community work from [OpenDash](https://github.com/abhijithvijayan/opendash)
 and [Axiom](https://codeberg.org/pitzel/axiom); see [NOTICE](NOTICE) for
-attribution. Neither upstream project endorses OlaHA. Licensed under GPL-3.0;
+attribution. Neither upstream project endorses Ola HA. Licensed under GPL-3.0;
 see [LICENSE](LICENSE).

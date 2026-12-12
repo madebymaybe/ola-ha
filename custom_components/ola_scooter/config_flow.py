@@ -60,7 +60,7 @@ class OlaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._discovered = {CONF_HOST: host, CONF_PORT: port}
         self.context["title_placeholders"] = {
             "name": _discovery_value(
-                discovery_info, "name", "OlaHA Telemetry Service"
+                discovery_info, "name", "Ola HA Telemetry"
             )
         }
         await self.async_set_unique_id(f"{host}:{port}")
@@ -116,7 +116,7 @@ class OlaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(f"{data[CONF_HOST]}:{data[CONF_PORT]}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title="OlaHA Telemetry Service",
+                    title="Ola HA Telemetry",
                     data=data,
                 )
             if not errors:

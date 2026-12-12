@@ -9,6 +9,9 @@ from .const import CONF_API_KEY, CONF_HOST, CONF_PORT, DOMAIN, PLATFORMS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if entry.title != "Ola HA Telemetry":
+        hass.config_entries.async_update_entry(entry, title="Ola HA Telemetry")
+
     retired_entities = (
         ("sensor", "charging_rate_percent"),
         ("sensor", "charge_time_to_80_fast_min"),
@@ -41,7 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = DataUpdateCoordinator(
         hass,
         logger=__import__("logging").getLogger(__name__),
-        name="OlaHA Telemetry Service",
+        name="Ola HA Telemetry",
         update_method=update,
         update_interval=__import__("datetime").timedelta(seconds=5),
     )

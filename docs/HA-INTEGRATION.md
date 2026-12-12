@@ -41,7 +41,7 @@ safe to expose.
 
 ## Entity policy
 
-All entities are grouped under one `OlaHA Telemetry Service` device. Telemetry
+All entities are grouped under one `Ola HA Telemetry` device. Telemetry
 is represented as individual sensors/binary sensors rather than a rapidly
 changing attribute dictionary. Null values remain unavailable; the integration
 must not substitute stale or guessed values.

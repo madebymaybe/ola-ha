@@ -62,13 +62,13 @@ class TelemetryService : Service() {
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "OlaHA Telemetry Service", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "Ola HA Telemetry", NotificationManager.IMPORTANCE_LOW)
         )
     }
 
     private fun notification(): Notification =
         NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("OlaHA Telemetry Service")
+            .setContentTitle("Ola HA Telemetry")
             .setContentText("Read-only scooter telemetry API on port 8765")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)

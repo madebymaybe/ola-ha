@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "OlaHA Telemetry Service",
+        "title": "Ola HA Telemetry",
         "description": "For an automatically discovered service, enter the pairing code shown by the Android service. For manual setup, enter the host and port plus an API key or pairing code.",
         "data": {
           "host": "Host",

@@ -1,17 +1,17 @@
 # Installation and pairing
 
-OlaHA is beta software (0.3.x); compatibility and stability are not guaranteed.
+Ola HA is beta software (0.3.x); compatibility and stability are not guaranteed.
 The integration reads local telemetry only. It does not perform ADB or shell
-operations, CAN writes, locking/unlocking, or vehicle controls. OlaHA is an
+operations, CAN writes, locking/unlocking, or vehicle controls. Ola HA is an
 independent project, not affiliated with or endorsed by Ola Electric.
 
 ## Home Assistant
 
 1. In HACS, add `https://github.com/madebymaybe/ola-ha` as a custom repository
    with category **Integration**.
-2. Install the Ola Scooter integration and restart Home Assistant.
+2. Install **Ola HA — Scooter Telemetry** and restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration**, then select
-   **OlaHA Telemetry Service**.
+   **Ola HA Telemetry**.
 
 The current integration polls local state every five seconds. It requires an
 available Android service or developer/legacy gateway on port `8765`.
@@ -52,4 +52,4 @@ development context. The Android service is the supported user-facing backend.
 ## Credits and license
 
 This GPL-3.0 project credits OpenDash and Axiom; see [NOTICE](../NOTICE).
-Neither project endorses OlaHA. See [LICENSE](../LICENSE).
+Neither project endorses Ola HA. See [LICENSE](../LICENSE).

@@ -27,7 +27,7 @@ class NsdAdvertiser(context: Context) {
     fun start() {
         if (registered) return
         val info = NsdServiceInfo().apply {
-            serviceName = "OlaHA Telemetry Service"
+            serviceName = "Ola HA Telemetry"
             serviceType = SERVICE_TYPE
             port = 8765
             setAttribute("api", "1")

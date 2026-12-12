@@ -51,7 +51,7 @@ class OlaSensor(CoordinatorEntity, SensorEntity):
         self._attr_device_class = device_class
         if key in ("telemetry_status", "battery_percent_source"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "OlaHA Telemetry Service"}
+        self._attr_device_info = {"identifiers": {(DOMAIN, coordinator.config_entry.entry_id)}, "name": "Ola HA Telemetry"}
 
     @property
     def native_value(self):
