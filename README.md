@@ -1,7 +1,12 @@
-# Ola HA — S1 Read-only Telemetry
+# S1Scope for Home Assistant
 
-Ola HA provides local, read-only telemetry for compatible Ola S1 scooters through
-a scooter-resident Android service and a Home Assistant integration.
+S1Scope for Home Assistant provides local, read-only telemetry for compatible
+Ola S1 scooters through a Home Assistant integration. This repository (legacy
+name `ola-ha`) is the Home Assistant integration and includes the legacy
+scooter-service sources.
+
+**S1Scope Node** is the scooter head-unit Android app; **S1Scope Mobile** is the
+phone app.
 
 > **Beta 0.3.x:** hardware and firmware coverage is limited; stability is not
 > guaranteed. The project is strictly read-only: no ADB/shell operations, CAN
@@ -11,15 +16,23 @@ a scooter-resident Android service and a Home Assistant integration.
 ## Supported user setup
 
 1. Add this repository to HACS as a custom repository (Integration category),
-   install **Ola HA — Scooter Telemetry**, then restart Home Assistant.
-2. Download the Android APK from [GitHub Releases](https://github.com/madebymaybe/ola-ha/releases)
-   and sideload it on the scooter head unit. Sideloading is the currently
-   supported installation route.
-3. In Home Assistant, add **Ola HA Telemetry**. Use mDNS discovery and
-   the six-digit code displayed by the Android app, or enter the host and API
-   key manually. The app's QR contains an `ola-scooter://pair` URI with host,
-   port `8765`, and a one-time code; scanning it does not launch HA automatically.
-   Manual discovery/configuration is the fallback when multicast is unavailable.
+   install **Ola HA — Scooter Telemetry** (current display name), then restart
+   Home Assistant. The integration domain is `ola_scooter`.
+2. Download the **S1Scope Node** Android APK from
+   [GitHub Releases](https://github.com/madebymaybe/ola-ha/releases) and
+   sideload it on the scooter head unit. Sideloading is the currently supported
+   installation route.
+3. In Home Assistant, add **Ola HA Telemetry** (current display name). Use mDNS
+   discovery and the six-digit code displayed by the **S1Scope Node** app, or
+   enter the host and API key manually. The app's QR contains an
+   `ola-scooter://pair` URI with host, port `8765`, and a one-time code;
+   scanning it does not launch HA automatically. Manual discovery/configuration
+   is the fallback when multicast is unavailable.
+
+> **Release note:** Future **S1Scope Node** releases will publish from
+> `madebymaybe/s1scope-node`. The existing v0.3.7 scooter APK remains available
+> in this repository's
+> [Releases](https://github.com/madebymaybe/ola-ha/releases) for now.
 
 The Python gateway remains in this repository for developer/testing and legacy
 backend use; it is not the normal end-user installation path. OpenDash Companion
@@ -33,8 +46,8 @@ guide and [Home Assistant integration details](docs/HA-INTEGRATION.md).
 
 | Path | Purpose |
 | --- | --- |
-| `scooter-service/` | Android telemetry service for the scooter head unit |
-| `custom_components/ola_scooter/` | HACS-installable Home Assistant integration |
+| `scooter-service/` | Legacy sources for **S1Scope Node**, the scooter head-unit Android telemetry service |
+| `custom_components/ola_scooter/` | HACS-installable Home Assistant integration (domain `ola_scooter`) |
 | `gateway/` | Developer/test-only and legacy Python backend |
 | `docs/` | Versioned project and user documentation |
 
@@ -44,5 +57,5 @@ The API and Home Assistant entities are read-only. Keep local telemetry on a
 trusted network; do not expose it to the public internet. This project builds on
 GPL-3.0 community work from [OpenDash](https://github.com/abhijithvijayan/opendash)
 and [Axiom](https://codeberg.org/pitzel/axiom); see [NOTICE](NOTICE) for
-attribution. Neither upstream project endorses Ola HA. Licensed under GPL-3.0;
+attribution. Neither upstream project endorses S1Scope. Licensed under GPL-3.0;
 see [LICENSE](LICENSE).
