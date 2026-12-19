@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: S1Scope User Guide and FAQ
+    url: https://madebymaybe.github.io/ola-ha-companion/
+    about: Setup, pairing, Home Assistant, and troubleshooting guides.
+  - name: Report a security vulnerability privately
+    url: https://github.com/madebymaybe/ola-ha/security/advisories/new
+    about: Do not open a public issue for security problems, and never post API keys, pairing codes, relay private keys, backup files, logs, or screenshots with real device data.
